@@ -5,7 +5,7 @@ import { errorText, setLang, t } from '../i18n';
 import { defaultFilter } from '../model';
 import { getState, initState, setState } from '../store';
 import { byClass, byTag, FakeEl, fakeDocument } from './fake-dom';
-import { loginErrorText, renderLogin } from './login';
+import { loginErrorText, renderLogin, renderQrSvg } from './login';
 
 afterEach(() => setLang('en'));
 
@@ -90,5 +90,29 @@ describe('login screen', () => {
     setState({ error: { code: 'zoomFailed', status: null } });
     expect(getState().error).not.toBeNull();
     expect(status.textContent).toBe('');
+  });
+
+  it('renders QR svg and signs in when polling completes', async () => {
+    const qr = { size: 3, modules: '101010101' };
+    const svg = renderQrSvg(qr) as unknown as FakeEl;
+    expect(svg.attrs.get('viewBox')).toBe('0 0 3 3');
+    expect((svg.children[0] as FakeEl).attrs.get('d')).toContain('M0,0h1v1h-1z');
+
+    const startQrLogin = vi.fn().mockResolvedValue({ qr, intervalMs: 10 });
+    const pollQrLogin = vi
+      .fn()
+      .mockResolvedValueOnce({ kind: 'pending', scanned: true })
+      .mockResolvedValueOnce({ kind: 'signedIn', token: { steamidMasked: '7656…0001', expiresAt: 9999999999 } });
+    const cancelQrLogin = vi.fn().mockResolvedValue(undefined);
+    useApi({ startQrLogin, pollQrLogin, cancelQrLogin } as unknown as Api);
+
+    const screen = renderLogin();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(startQrLogin).toHaveBeenCalledTimes(1);
+    expect(pollQrLogin).toHaveBeenCalledTimes(2);
+    expect(getState().screen).toBe('main');
+    expect(getState().token?.steamidMasked).toBe('7656…0001');
+    screen.destroy();
+    expect(cancelQrLogin).toHaveBeenCalledTimes(1);
   });
 });

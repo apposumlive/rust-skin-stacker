@@ -19,13 +19,38 @@
   background: var(--acc-bg); color: var(--acc-text); font-weight: 800; font-size: 13px; display: grid; place-items: center;
 }
 .login-field {
-  width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1.5px solid var(--line);
-  border-radius: 10px; padding: 12px; font: 500 13px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  width: 100%; min-height: 60px; resize: vertical; background: var(--bg); border: 1.5px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; font: 500 13px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
 }
 .login-field::placeholder { color: var(--text-2); }
 .login-field:focus { outline: none; border-color: var(--acc); }
-/* Строка состояния прижата к полю (4px), до «Продолжить» 8px: пустая, она не даёт самый большой просвет на экране. */
-.login-status { min-height: 20px; margin: -6px 0 -2px; font-size: 13px; color: var(--text-2); }
+.qr-box {
+  display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 18px; align-items: center;
+  background: var(--card); border-radius: 12px; padding: 14px 16px;
+}
+.qr-frame {
+  width: 176px; height: 176px; padding: 10px; border-radius: 10px; background: #fff;
+  display: grid; place-items: center; flex: none;
+}
+.qr-frame.is-loading { background: var(--bg); border: 1px solid var(--line); }
+.qr-frame.is-expired { opacity: 0.35; }
+.qr-svg { width: 100%; height: 100%; display: block; }
+.qr-info { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.qr-status { font-size: 13px; color: var(--text-2); min-height: 20px; }
+.qr-status.ok { color: var(--ok); }
+.qr-status.bad { color: var(--bad); }
+.qr-refresh { align-self: flex-start; }
+.login-alt {
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.login-alt > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); user-select: none; }
+.login-alt > summary:hover { color: var(--text); }
+.login-alt-hint { font-size: 12px; }
+@media (max-width: 520px) {
+  .qr-box { grid-template-columns: 1fr; justify-items: center; }
+}
+/* Строка состояния: пустая не даёт лишнего просвета, при ошибке видна сразу. */
+.login-status { min-height: 20px; margin: -4px 0 -2px; font-size: 13px; color: var(--text-2); }
 .login-status.ok { color: var(--ok); }
 .login-status.bad { color: var(--bad); }
 .safe { background: var(--card); border-radius: 12px; padding: 12px 16px; display: grid; gap: 6px; }

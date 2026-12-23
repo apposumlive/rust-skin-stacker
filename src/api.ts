@@ -4,11 +4,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import type { Lang } from './i18n';
-import type { Inventory, Operation, Plan, Progress, Settings, StartResult, TokenInfo, UiError } from './types';
-
-export const TOKEN_PAGE = 'https://store.steampowered.com/pointssummary/ajaxgetasyncconfig';
+import type { Inventory, Operation, Plan, Progress, QrChallenge, QrPoll, Settings, StartResult, TokenInfo, UiError } from './types';
 
 /** Размер окна и высота экрана в логических пикселях: от зума WebView они не зависят. */
 export interface WindowMetrics {
@@ -21,6 +18,9 @@ export interface WindowMetrics {
 export interface Api {
   setToken(raw: string): Promise<TokenInfo>;
   forgetToken(): Promise<void>;
+  startQrLogin(): Promise<QrChallenge>;
+  pollQrLogin(): Promise<QrPoll>;
+  cancelQrLogin(): Promise<void>;
   loadInventory(lang: Lang): Promise<Inventory>;
   preview(operation: Operation): Promise<Plan>;
   start(operation: Operation, lang: Lang): Promise<StartResult>;
@@ -29,7 +29,6 @@ export interface Api {
   saveSettings(settings: Settings): Promise<Settings>;
   journal(): Promise<string>;
   onProgress(callback: (progress: Progress) => void): Promise<() => void>;
-  openTokenPage(): Promise<void>;
   /** Зум всего окна: 1 — 100 %, 1.25 — 125 %. */
   setZoom(factor: number): Promise<void>;
   windowMetrics(): Promise<WindowMetrics>;
@@ -71,6 +70,9 @@ async function onTauriWindowChange(callback: () => void): Promise<() => void> {
 const tauriApi: Api = {
   setToken: (raw) => invoke<TokenInfo>('set_token', { raw }),
   forgetToken: () => invoke<void>('forget_token'),
+  startQrLogin: () => invoke<QrChallenge>('start_qr_login'),
+  pollQrLogin: () => invoke<QrPoll>('poll_qr_login'),
+  cancelQrLogin: () => invoke<void>('cancel_qr_login'),
   loadInventory: (lang) => invoke<Inventory>('load_inventory', { lang }),
   preview: (operation) => invoke<Plan>('preview', { operation }),
   start: (operation, lang) => invoke<StartResult>('start', { operation, lang }),
@@ -79,7 +81,6 @@ const tauriApi: Api = {
   saveSettings: (settings) => invoke<Settings>('save_settings', { settings }),
   journal: () => invoke<string>('journal'),
   onProgress: (callback) => listen<Progress>('run-progress', (event) => callback(event.payload)),
-  openTokenPage: () => openUrl(TOKEN_PAGE),
   setZoom: (factor) => getCurrentWebview().setZoom(factor),
   windowMetrics: tauriWindowMetrics,
   onWindowChange: onTauriWindowChange,

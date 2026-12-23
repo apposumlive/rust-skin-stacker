@@ -2,6 +2,7 @@ pub mod commands;
 pub mod inventory;
 pub mod journal;
 pub mod plan;
+pub mod qr;
 pub mod runner;
 pub mod settings;
 pub mod steam;
@@ -51,6 +52,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::set_token,
             commands::forget_token,
+            commands::start_qr_login,
+            commands::poll_qr_login,
+            commands::cancel_qr_login,
             commands::load_inventory,
             commands::preview,
             commands::start,

@@ -36,13 +36,12 @@ All Linux builds, the AppImage included, need glibc 2.39 or newer: Ubuntu 24.04+
 
 **Windows SmartScreen** may say the app comes from an unknown publisher: the builds are not code-signed, because a certificate costs money every year. Check the file as described below, then click *More info → Run anyway*.
 
-## Get a token
+## Sign in
 
-Instead of your password, the app uses a temporary Steam token.
+Instead of your password, the app uses a temporary Steam token (valid for about a day):
 
-1. In a browser where you are signed in to Steam, open <https://store.steampowered.com/pointssummary/ajaxgetasyncconfig>. The app has a button for it.
-2. Select everything on the page and copy it: Ctrl+A, then Ctrl+C.
-3. Paste it into the app. The app finds the token itself and shows which account it belongs to and how long it lasts (about a day).
+1. **Steam Guard QR code (recommended):** open the app, scan the QR code with the Steam mobile app, and approve the sign-in. The QR code is generated locally and talks only to `api.steampowered.com`.
+2. **Manual fallback:** if you prefer, copy your `steamLoginSecure` cookie from DevTools (`F12` → Application → Cookies on Steam) and paste it into the manual field.
 
 Do not share the token: until it expires, anyone who has it can act on your account. Never paste it into issues.
 

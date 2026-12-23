@@ -232,6 +232,43 @@ impl SteamClient {
             .await
     }
 
+    /// Старт QR-сессии входа в Steam (`IAuthenticationService/BeginAuthSessionViaQR/v1/`).
+    pub async fn begin_qr_auth(&self, input_protobuf_b64: &str) -> Result<Value, SteamError> {
+        self.post_auth(
+            "IAuthenticationService/BeginAuthSessionViaQR/v1/?format=json",
+            input_protobuf_b64,
+        )
+        .await
+    }
+
+    /// Опрос статуса QR-сессии входа в Steam (`IAuthenticationService/PollAuthSessionStatus/v1/`).
+    pub async fn poll_qr_auth(&self, input_protobuf_b64: &str) -> Result<Value, SteamError> {
+        self.post_auth(
+            "IAuthenticationService/PollAuthSessionStatus/v1/?format=json",
+            input_protobuf_b64,
+        )
+        .await
+    }
+
+    async fn post_auth(&self, path: &str, input_protobuf_b64: &str) -> Result<Value, SteamError> {
+        let body = form_urlencoded::Serializer::new(String::new())
+            .append_pair("input_protobuf_encoded", input_protobuf_b64)
+            .finish();
+        let resp = self
+            .http
+            .post(format!("{}/{path}", self.base))
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(body)
+            .send()
+            .await
+            .map_err(|e| network(&e))?;
+        read_json(resp)
+            .await?
+            .get("response")
+            .cloned()
+            .ok_or(SteamError::BadResponse)
+    }
+
     /// POST без повторов: после сбоя сети неизвестно, выполнил ли Steam запрос.
     /// 429 возвращается наверх, ожиданием с отсчётом управляет runner.
     async fn post(

@@ -132,6 +132,7 @@ const documentEvents = new FakeEl('#document');
 
 export const fakeDocument = {
   createElement: (tag: string) => new FakeEl(tag),
+  createElementNS: (_ns: string, tag: string) => new FakeEl(tag),
   createTextNode: (data: string) => new FakeText(data),
   body: new FakeEl('body'),
   /** Куда последним перевели фокус (`focus()`); тест сбрасывает сам. */

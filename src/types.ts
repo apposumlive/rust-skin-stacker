@@ -5,6 +5,21 @@ export interface TokenInfo {
   expiresAt: number;
 }
 
+export interface QrMatrix {
+  size: number;
+  modules: string;
+}
+
+export interface QrChallenge {
+  qr: QrMatrix;
+  intervalMs: number;
+}
+
+export type QrPoll =
+  | { kind: 'pending'; scanned: boolean; qr?: QrMatrix }
+  | { kind: 'signedIn'; token: TokenInfo }
+  | { kind: 'expired' };
+
 export interface Category {
   id: string;
   label: string;

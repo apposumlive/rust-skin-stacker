@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::inventory::{self, Inventory, Reconciliation};
 use crate::journal::Journal;
 use crate::plan::{self, Operation, Plan};
+use crate::qr::{self, PollStep, QrChallenge, QrPoll, QrSession};
 use crate::runner::{self, Progress, RunConfig, RunOutcome, SteamStacker, StopReason};
 use crate::settings::{self, Settings};
 use crate::steam::{ReadControl, SleepFn, SteamClient, SteamError};
@@ -101,6 +102,7 @@ pub struct AppState {
     client: SteamClient,
     sleep: SleepFn,
     session: tokio::sync::Mutex<Session>,
+    qr: tokio::sync::Mutex<Option<QrSession>>,
     /// Сигнал «токен забыт или заменён»: обрывает чтение инвентаря, которое уже идёт.
     forgotten: tokio::sync::Notify,
     stop: AtomicBool,
@@ -142,6 +144,7 @@ impl AppState {
             client,
             sleep,
             session: tokio::sync::Mutex::new(Session::default()),
+            qr: tokio::sync::Mutex::new(None),
             forgotten: tokio::sync::Notify::new(),
             stop: AtomicBool::new(false),
             running: AtomicBool::new(false),
@@ -162,6 +165,7 @@ impl AppState {
             token: Some(token),
             ..Session::default()
         };
+        *self.qr.lock().await = None;
         // Чтение со старым токеном бросаем, как при «Забыть токен».
         self.forgotten.notify_waiters();
         self.journal
@@ -169,7 +173,94 @@ impl AppState {
         Ok(info)
     }
 
+    pub async fn start_qr_login(&self) -> Result<QrChallenge, UiError> {
+        if self.running.load(Ordering::SeqCst) {
+            return Err(UiError::new("busy"));
+        }
+        let encoded = qr::encode_begin_request();
+        let response = self.client.begin_qr_auth(&encoded).await?;
+        let (qr_session, challenge) = qr::parse_begin_response(&response)?;
+        *self.qr.lock().await = Some(qr_session);
+        self.journal.add("QR login started");
+        Ok(challenge)
+    }
+
+    pub async fn poll_qr_login(&self, now: i64) -> Result<QrPoll, UiError> {
+        if self.running.load(Ordering::SeqCst) {
+            return Err(UiError::new("busy"));
+        }
+        let snapshot = match self.qr.lock().await.clone() {
+            Some(s) => s,
+            None => return Ok(QrPoll::Expired),
+        };
+        let encoded = qr::encode_poll_request(snapshot.client_id, &snapshot.request_id);
+        let response = match self.client.poll_qr_auth(&encoded).await {
+            Ok(resp) => resp,
+            Err(SteamError::Rejected(_)) => {
+                let mut guard = self.qr.lock().await;
+                if guard
+                    .as_ref()
+                    .is_some_and(|s| s.request_id == snapshot.request_id)
+                {
+                    *guard = None;
+                }
+                return Ok(QrPoll::Expired);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let mut updated = snapshot.clone();
+        match qr::parse_poll_response(&response, &mut updated)? {
+            PollStep::Pending {
+                scanned,
+                rotated_qr,
+            } => {
+                let mut guard = self.qr.lock().await;
+                if let Some(current) = guard.as_mut() {
+                    if current.request_id == snapshot.request_id {
+                        current.client_id = updated.client_id;
+                    } else {
+                        return Ok(QrPoll::Expired);
+                    }
+                } else {
+                    return Ok(QrPoll::Expired);
+                }
+                Ok(QrPoll::Pending {
+                    scanned,
+                    qr: rotated_qr,
+                })
+            }
+            PollStep::AccessToken(raw) => {
+                let token = token::parse_token(&raw, now)?;
+                let info = token.info();
+                let mut guard = self.qr.lock().await;
+                if !guard
+                    .as_ref()
+                    .is_some_and(|s| s.request_id == snapshot.request_id)
+                {
+                    return Ok(QrPoll::Expired);
+                }
+                *guard = None;
+                drop(guard);
+                *self.session.lock().await = Session {
+                    token: Some(token),
+                    ..Session::default()
+                };
+                self.forgotten.notify_waiters();
+                self.journal.add(format!(
+                    "signed in via Steam Guard QR for {}",
+                    info.steamid_masked
+                ));
+                Ok(QrPoll::SignedIn { token: info })
+            }
+        }
+    }
+
+    pub async fn cancel_qr_login(&self) {
+        *self.qr.lock().await = None;
+    }
+
     pub async fn forget_token(&self) {
+        *self.qr.lock().await = None;
         self.drop_session(&mut *self.session.lock().await);
         self.journal.add("token forgotten");
     }
@@ -178,6 +269,7 @@ impl AppState {
     /// и «Остановить» в нём нет. Сбрасываем всё, как «Забыть токен», но только если есть что
     /// сбрасывать: при первой загрузке журнал не засоряем.
     pub async fn reset_on_page_load(&self) {
+        *self.qr.lock().await = None;
         let mut session = self.session.lock().await;
         let running = self.running.load(Ordering::SeqCst);
         if session.token.is_none() && !running {
@@ -499,6 +591,22 @@ pub async fn set_token(state: State<'_, AppState>, raw: String) -> Result<TokenI
 #[tauri::command]
 pub async fn forget_token(state: State<'_, AppState>) -> Result<(), UiError> {
     state.forget_token().await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn start_qr_login(state: State<'_, AppState>) -> Result<QrChallenge, UiError> {
+    state.start_qr_login().await
+}
+
+#[tauri::command]
+pub async fn poll_qr_login(state: State<'_, AppState>) -> Result<QrPoll, UiError> {
+    state.poll_qr_login(now()).await
+}
+
+#[tauri::command]
+pub async fn cancel_qr_login(state: State<'_, AppState>) -> Result<(), UiError> {
+    state.cancel_qr_login().await;
     Ok(())
 }
 

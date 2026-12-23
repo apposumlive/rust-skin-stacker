@@ -212,9 +212,15 @@ export function createMockApi(): Api {
         listener = null;
       };
     },
-    async openTokenPage() {
-      window.open('https://store.steampowered.com/pointssummary/ajaxgetasyncconfig', '_blank', 'noopener');
+    async startQrLogin() {
+      const size = 21;
+      const modules = Array.from({ length: size * size }, (_, i) => ((i * 7 + Math.floor(i / size) * 3) % 2 === 0 ? '1' : '0')).join('');
+      return { qr: { size, modules }, intervalMs: 5000 };
     },
+    async pollQrLogin() {
+      return { kind: 'pending', scanned: false };
+    },
+    async cancelQrLogin() {},
     // В обычном браузере зум окна не меняем и в журнал не пишем: только запоминаем (атрибут data-demo-zoom).
     async setZoom(factor) {
       document.documentElement.dataset.demoZoom = String(factor);
